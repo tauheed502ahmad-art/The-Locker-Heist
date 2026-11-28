@@ -1,0 +1,6 @@
+Max Turns = 25
+Starting Credibility = 100
+Every Wrong Turn = 5
+Every Wrong Word = 10
+Win Condition = Accuse Correct Culprit
+Lose Condition = Credibility is Zero or Turns Exhausted

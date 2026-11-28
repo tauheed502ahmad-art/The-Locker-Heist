@@ -1,0 +1,11 @@
+THE LOCKER HEIST - a console detective game
+
+A private detective is hired by the PA to find out who
+robbed the locker hidden behind the bookshelf in the study.
+Visit 7 locations, interview 8 people, collect the letters,
+place them on the scrabble board and find the culprit.
+
+Course  : CL1004 - Object Oriented Programming (BCS 3, Fall 26)
+Group # : (your group number)
+Members : Tauheed, Zarwa and Rameesha
+Instructor: (your lab instructor)
