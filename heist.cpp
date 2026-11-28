@@ -13,7 +13,7 @@ namespace Col {
 
 static bool colorsOn = false;
 
-// ================= helpers =================
+// Helpers
 
 void initConsole() {
     // show a test word and let the player say if colours work on their console
@@ -51,5 +51,56 @@ void printBanner(const string& title) {
     cout << Col::CYAN << "+" << string(width, '=') << "+\n";
     cout << "|" << string(left, ' ') << Col::BOLD << text << Col::RESET << Col::CYAN << string(right, ' ') << "|\n";
     cout << "+" << string(width, '=') << "+" << Col::RESET << "\n";
+}
+
+string trim(const string& s) {
+    int a = 0;
+    int b = (int)s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t' || s[a] == '\r' || s[a] == '\n'))
+        a++;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t' || s[b - 1] == '\r' || s[b - 1] == '\n'))
+        b--;
+    return s.substr(a, b - a);
+}
+
+string toUpper(const string& s) {
+    string r = s;
+    for (int i = 0; i < (int)r.size(); i++)
+        if (r[i] >= 'a' && r[i] <= 'z')
+            r[i] = (char)(r[i] - 32);
+    return r;
+}
+
+string toStr(int n) {
+    if (n == 0)
+        return "0";
+    bool neg = n < 0;
+    if (neg)
+        n = -n;
+    string s = "";
+    while (n > 0) {
+        s = (char)('0' + n % 10) + s;
+        n /= 10;
+    }
+    return neg ? "-" + s : s;
+}
+
+// simple string to int, gives 0 if there are no digits
+int toInt(const string& s) {
+    int i = 0;
+    int n = (int)s.size();
+    bool neg = false;
+    while (i < n && s[i] == ' ')
+        i++;
+    if (i < n && (s[i] == '-' || s[i] == '+')) {
+        neg = (s[i] == '-');
+        i++;
+    }
+    int v = 0;
+    while (i < n && s[i] >= '0' && s[i] <= '9') {
+        v = v * 10 + (s[i] - '0');
+        i++;
+    }
+    return neg ? -v : v;
 }
 
