@@ -78,6 +78,69 @@ public:
     InputClosedException() : GameException("Input closed", 0) {}
 };
 
+// Module 8: Templates
+template <typename T>
+class DynamicArray {
+private:
+    int capacity;
+    int size;
+    T* data;
+
+    void grow() {
+        int newCap = capacity * 2;
+        T* bigger = new T[newCap];
+        for (int i = 0; i < size; i++)
+            bigger[i] = data[i];
+        delete[] data;
+        data = bigger;
+        capacity = newCap;
+    }
+
+public:
+    DynamicArray(int cap = 4) : capacity(cap < 1 ? 1 : cap), size(0), data(new T[cap < 1 ? 1 : cap]) {}
+
+    // deep copy
+    DynamicArray(const DynamicArray& other) : capacity(other.capacity), size(other.size), data(new T[other.capacity]) {
+        for (int i = 0; i < size; i++)
+            data[i] = other.data[i];
+    }
+
+    DynamicArray& operator=(const DynamicArray& other) {
+        if (this != &other) {
+            T* fresh = new T[other.capacity];
+            for (int i = 0; i < other.size; i++)
+                fresh[i] = other.data[i];
+            delete[] data;
+            data = fresh;
+            size = other.size;
+            capacity = other.capacity;
+        }
+        return *this;
+    }
+
+    ~DynamicArray() { delete[] data; }
+
+    void add(const T& item) {
+        if (size == capacity)
+            grow();
+        data[size++] = item;
+    }
+
+    T& operator[](int i) {
+        if (i < 0 || i >= size)
+            throw InvalidPositionException("Index out of range.");
+        return data[i];
+    }
+
+    const T& operator[](int i) const {
+        if (i < 0 || i >= size)
+            throw InvalidPositionException("Index out of range.");
+        return data[i];
+    }
+
+    int getSize() const { return size; }
+};
+
 // Helpers
 void initConsole();
 void clearScreen();
