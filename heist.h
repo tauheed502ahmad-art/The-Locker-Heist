@@ -5,7 +5,7 @@
 #include <string>
 using namespace std;
 
-// Console colours (ANSI)
+// ---------- console colours (ANSI) ----------
 // empty strings when colours are switched off (see initConsole)
 namespace Col {
     extern string RESET;
@@ -18,7 +18,7 @@ namespace Col {
     extern string BOLD;
 }
 
-// Module 1: Enums and Structs
+// ---------- Module 1: enums and structs ----------
 enum WordRow { WORD1 = 1, WORD2 = 2 };
 enum GameState { Menu, Playing, Won, Lost, Exit };
 enum MenuChoice { NEW_GAME = 1, LEADER_BOARD, ABOUT, RULES, EXIT_GAME };
@@ -52,7 +52,7 @@ struct Location {
 
 bool operator==(const Clue& a, const Clue& b);
 
-// Module 7: Exception Handling
+// ---------- Module 7: exceptions ----------
 class GameException {
 protected:
     string message;
@@ -109,7 +109,7 @@ public:
     InputClosedException() : GameException("Input closed", 0) {}
 };
 
-// Module 8: Templates
+// ---------- Module 8: template ----------
 template <typename T>
 class DynamicArray {
 private:
@@ -172,7 +172,7 @@ public:
     int getSize() const { return size; }
 };
 
-// Module 5: TileRack
+// ---------- Module 5: TileRack ----------
 class TileRack {
 private:
     DynamicArray<Tile> tiles;   // aggregation: rack holds tiles
@@ -193,7 +193,7 @@ public:
     string operator+(const TileRack& other) const;   // both racks as one clue
 };
 
-// Module 3: Characters
+// ---------- Module 3: characters ----------
 class Character {
 private:
     string characterName;
@@ -322,7 +322,7 @@ public:
     string getCombinedClue() const;
 };
 
-// Module 4: Cottage and Scrabble
+// ---------- Module 4: Cottage and Scrabble ----------
 class Cottage {
 private:
     DynamicArray<Location> locations;   // aggregation
@@ -371,7 +371,7 @@ public:
     friend ostream& operator<<(ostream& os, const Scrabble& s);
 };
 
-// Module 6: Leaderboard
+// ---------- Module 6: leader board ----------
 class LeaderBoard {
 private:
     string fileName;
@@ -382,7 +382,95 @@ public:
     int getRows(string rows[], int maxRows) const;   // raw table lines, for the window version
 };
 
-// Helpers
+// ---------- Module 12: singleton engine ----------
+class GameEngine {
+private:
+    static const int MAX_PEOPLE;
+    static const int MAX_SUSPECTS;
+    static const int DEF_TURNS;
+    static const int DEF_CRED;
+    static const int DEF_WRONG_TURN;
+    static const int DEF_WRONG_WORD;
+
+    GameState state;
+
+    // composition: engine owns these, they die with it
+    Detective detective;
+    Cottage cottage;
+    Scrabble scrabble;
+
+    // association: engine only uses the board, main() owns it
+    LeaderBoard* leaderBoard;
+
+    // victim first, then the 7 suspects; engine deletes them
+    Character* people[8];
+    int peopleCount;
+
+    int maxTurns;
+    int startCred;
+    int wrongTurnPenalty;
+    int wrongWordPenalty;
+    string culpritRole;
+    string playDate;           // typed by the player, no clock library used
+    unsigned int rngState;     // own random number generator
+    bool guiMode;              // true when the window version drives the engine
+    string lastSummary;
+
+    GameEngine();
+    GameEngine(const GameEngine&) = delete;
+    GameEngine& operator=(const GameEngine&) = delete;
+
+    void loadRules();
+    void loadGameData();
+    void clearPeople();
+    string askDetectiveName();
+    string askDate();
+    int nextRandom(int n);     // 0 .. n-1
+
+    void mainMenu();
+    void startNewGame();
+    void playTurn();
+    void showStatus() const;
+    void showRules();
+    void showTextFile(const string& fileName) const;
+
+    void visitLocation();
+    void interviewPerson();
+    void formWord();
+    void accuse();
+    string placeClue(const Clue& c);
+    void checkEnd();
+    void endGame(bool win);
+public:
+    static GameEngine& getInstance();
+    ~GameEngine();
+
+    void setLeaderBoard(LeaderBoard* lb) { leaderBoard = lb; }
+    LeaderBoard* getLeaderBoard() const { return leaderBoard; }
+    GameState getState() const { return state; }
+    void stop() { state = Exit; }
+    void step();                 // one menu action, exceptions go up to main()
+    void punish(int amount);     // called from main() after an exception
+
+    // ---- used by the window version (gui_main.cpp), no console input/output ----
+    void setGuiMode(bool on) { guiMode = on; }
+    void beginGame(const string& name, const string& date);
+    string doVisit(int index);
+    string doInterview(int index);
+    string doFormWord(int row, const string& word);
+    string doAccuse(int index);
+    void backToMenu() { state = Menu; }
+    int getPeopleCount() const { return peopleCount; }
+    const Character* getPerson(int i) const { return people[i]; }
+    const Cottage& getCottage() const { return cottage; }
+    const Scrabble& getScrabble() const { return scrabble; }
+    const Detective& getDetective() const { return detective; }
+    int getMaxTurns() const { return maxTurns; }
+    int getStartCred() const { return startCred; }
+    string getLastSummary() const { return lastSummary; }
+};
+
+// ---------- helpers ----------
 void initConsole();
 void clearScreen();
 void printBanner(const string& title);

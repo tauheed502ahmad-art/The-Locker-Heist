@@ -15,7 +15,7 @@ namespace Col {
 
 static bool colorsOn = false;
 
-// Helpers
+// ================= helpers =================
 
 void initConsole() {
     // show a test word and let the player say if colours work on their console
@@ -149,7 +149,46 @@ static int splitLine(const string& line, string out[], int maxFields) {
     return n;
 }
 
-// Structs
+// reads the table lines of a file (skips the header row)
+static int readTableLines(const string& fileName, string lines[], int maxLines) {
+    ifstream in(findFile(fileName).c_str());
+    if (!in)
+        throw FileException(fileName + " not found.");
+    string line;
+    int n = 0;
+    bool headerSkipped = false;
+    while (getline(in, line)) {
+        line = trim(line);
+        if (line.empty() || line[0] != '|')
+            continue;
+        if (!headerSkipped) {
+            headerSkipped = true;
+            continue;
+        }
+        if (n >= maxLines)
+            throw FileException(fileName + " is corrupted (too many lines).");
+        lines[n++] = line;
+    }
+    return n;
+}
+
+static char toLetter(const string& s, const string& fileName) {
+    if (s.size() != 1)
+        throw FileException(fileName + " is corrupted (bad letter '" + s + "').");
+    return toUpper(s)[0];
+}
+
+// order of the columns in characters.txt / locations.txt
+static const char* SCENARIO[7] = { "Cook", "Guard", "Servant", "Partner_1", "Partner_2", "PA", "Child" };
+
+static int scenarioIndex(const string& role) {
+    for (int i = 0; i < 7; i++)
+        if (role == SCENARIO[i])
+            return i;
+    return -1;
+}
+
+// ================= structs =================
 
 bool operator==(const Clue& a, const Clue& b) {
     return a.clueLetter == b.clueLetter && a.cluePosition == b.cluePosition && a.clueRow == b.clueRow;
@@ -169,7 +208,7 @@ ostream& operator<<(ostream& os, const Location& l) {
     return os;
 }
 
-// TileRack
+// ================= TileRack =================
 
 TileRack::TileRack(int cap) : tiles(cap), capacity(cap), count(0) {
     for (int i = 0; i < cap; i++)
@@ -237,7 +276,7 @@ string TileRack::operator+(const TileRack& other) const {
     return asWord() + " " + other.asWord();
 }
 
-// Characters
+// ================= Characters =================
 
 Character::Character(const string& n, const string& r, const string& nat)
     : characterName(n), characterRole(r), nationality(nat), isCulprit(false) {}
@@ -351,7 +390,7 @@ string Detective::getCombinedClue() const {
     return rack1 + rack2;
 }
 
-// Cottage
+// ================= Cottage =================
 
 Cottage::Cottage() : locations(7) {}
 
@@ -377,7 +416,7 @@ void Cottage::displayLocations() const {
         cout << " [" << i + 1 << "] " << locations[i] << "\n";
 }
 
-// Scrabble
+// ================= Scrabble =================
 
 const int Scrabble::WORD1_LEN = 7;
 const int Scrabble::WORD2_LEN = 8;
@@ -477,58 +516,6 @@ ostream& operator<<(ostream& os, const Scrabble& s) {
     return os;
 }
 
-// LeaderBoard
-
-LeaderBoard::LeaderBoard(const string& file) : fileName(findFile(file)) {
-    ifstream check(fileName.c_str());
-    if (!check) {
-        // first run, make the file with its header row
-        ofstream out(fileName.c_str());
-        if (out)
-            out << "| Detective | Result | Credibility | Turns_Left | Culprit | Date |\n";
-    }
-}
-
-void LeaderBoard::addScore(const string& detective, const string& result, int cred, int turnsLeft, const string& culprit, const string& date) const {
-    ofstream out(fileName.c_str(), ios::app);
-    if (!out)
-        throw FileException("Could not write to " + fileName + ".");
-    out << "| " << detective << " | " << result << " | " << cred << " | " << turnsLeft
-        << " | " << culprit << " | " << date << " |\n";
-}
-
-void LeaderBoard::display() const {
-    ifstream in(fileName.c_str());
-    if (!in)
-        throw FileException(fileName + " not found.");
-    clearScreen();
-    printBanner("LEADER BOARD");
-    string line;
-    string f[8];
-    while (getline(in, line)) {
-        line = trim(line);
-        if (line.empty())
-            continue;
-        if (splitLine(line, f, 8) != 6)
-            throw FileException(fileName + " is corrupted.");
-        cout << " " << line << "\n";
-    }
-}
-
-int LeaderBoard::getRows(string rows[], int maxRows) const {
-    ifstream in(fileName.c_str());
-    if (!in)
-        throw FileException(fileName + " not found.");
-    string line;
-    int n = 0;
-    while (getline(in, line) && n < maxRows) {
-        line = trim(line);
-        if (!line.empty())
-            rows[n++] = line;
-    }
-    return n;
-}
-
 // ================= LeaderBoard =================
 
 LeaderBoard::LeaderBoard(const string& file) : fileName(findFile(file)) {
@@ -580,3 +567,199 @@ int LeaderBoard::getRows(string rows[], int maxRows) const {
     }
     return n;
 }
+
+// ================= GameEngine =================
+
+const int GameEngine::MAX_PEOPLE = 8;
+const int GameEngine::MAX_SUSPECTS = 7;
+const int GameEngine::DEF_TURNS = 25;
+const int GameEngine::DEF_CRED = 100;
+const int GameEngine::DEF_WRONG_TURN = 5;
+const int GameEngine::DEF_WRONG_WORD = 10;
+
+GameEngine::GameEngine()
+    : state(Menu), leaderBoard(0), peopleCount(0), maxTurns(DEF_TURNS), startCred(DEF_CRED),
+      wrongTurnPenalty(DEF_WRONG_TURN), wrongWordPenalty(DEF_WRONG_WORD), culpritRole(""), playDate(""), rngState(1), guiMode(false), lastSummary("") {
+    for (int i = 0; i < 8; i++)
+        people[i] = 0;
+    // no clock available, so use the address of a fresh heap block as the first seed
+    int* probe = new int(0);
+    unsigned long long addr = reinterpret_cast<unsigned long long>(probe);
+    delete probe;
+    rngState = (unsigned int)(addr ^ (addr >> 16)) + 12345u;
+}
+
+// small linear congruential generator
+int GameEngine::nextRandom(int n) {
+    rngState = rngState * 1103515245u + 12345u;
+    return (int)((rngState / 65536u) % (unsigned int)n);
+}
+
+GameEngine::~GameEngine() {
+    clearPeople();
+}
+
+GameEngine& GameEngine::getInstance() {
+    static GameEngine instance;
+    return instance;
+}
+
+void GameEngine::clearPeople() {
+    for (int i = 0; i < 8; i++) {
+        delete people[i];   // virtual destructor
+        people[i] = 0;
+    }
+    peopleCount = 0;
+}
+
+void GameEngine::loadRules() {
+    maxTurns = DEF_TURNS;
+    startCred = DEF_CRED;
+    wrongTurnPenalty = DEF_WRONG_TURN;
+    wrongWordPenalty = DEF_WRONG_WORD;
+
+    ifstream in(findFile("rules.txt").c_str());
+    if (!in) {
+        if (!guiMode)
+            cout << Col::YELLOW << "rules.txt missing, using default rules." << Col::RESET << endl;
+        return;
+    }
+    string line;
+    while (getline(in, line)) {
+        int eq = -1;
+        for (int i = 0; i < (int)line.size(); i++)
+            if (line[i] == '=') {
+                eq = i;
+                break;
+            }
+        if (eq < 0)
+            continue;
+        string key = trim(line.substr(0, eq));
+        int val = toInt(trim(line.substr(eq + 1)));
+        if (val < 0)
+            val = -val;
+        if (val == 0)
+            continue;   // bad value, keep the default
+        if (key == "Max Turns")
+            maxTurns = val;
+        else if (key == "Starting Credibility")
+            startCred = val;
+        else if (key == "Every Wrong Turn")
+            wrongTurnPenalty = val;
+        else if (key == "Every Wrong Word")
+            wrongWordPenalty = val;
+    }
+}
+
+static Character* makeCharacter(const string& role, const string& name, const string& nat, char letter, int pos) {
+    if (role == "Victim")
+        return new Victim(name, nat, letter, pos);
+    if (role == "Cook")
+        return new Cook(name, nat, letter, pos);
+    if (role == "Guard")
+        return new Guard(name, nat, letter, pos);
+    if (role == "Servant")
+        return new Servant(name, nat, letter, pos);
+    if (role == "Partner_1" || role == "Partner_2")
+        return new Partner(name, role, nat, letter, pos);
+    if (role == "PA")
+        return new PA(name, nat, letter, pos);
+    if (role == "Child")
+        return new Child(name, nat, letter, pos);
+    throw FileException("characters.txt has an unknown role '" + role + "'.");
+}
+
+void GameEngine::loadGameData() {
+    string lines[20];
+    string f[16];
+
+    // --- characters.txt: victim + 7 suspects ---
+    int n = readTableLines("characters.txt", lines, 20);
+    if (n != MAX_PEOPLE)
+        throw FileException("characters.txt is corrupted (need 8 lines).");
+
+    string names[8], roles[8], nats[8];
+    char letters[8][7];
+    int pos[8];
+    for (int i = 0; i < n; i++) {
+        if (splitLine(lines[i], f, 16) != 12)
+            throw FileException("characters.txt is corrupted (line " + toStr(i + 1) + ").");
+        names[i] = f[0];
+        roles[i] = f[1];
+        nats[i] = f[2];
+        pos[i] = toInt(f[3]);
+        if (pos[i] < 1 || pos[i] > Scrabble::WORD2_LEN)
+            throw FileException("characters.txt is corrupted (bad position).");
+        for (int k = 0; k < 7; k++)
+            letters[i][k] = toLetter(f[4 + k], "characters.txt");
+    }
+    if (roles[0] != "Victim")
+        throw FileException("characters.txt must list the Victim first.");
+
+    // pick the culprit from the 7 suspects (lines 1..7)
+    int culprit = 1 + nextRandom(MAX_SUSPECTS);
+    int col = scenarioIndex(roles[culprit]);
+    if (col < 0)
+        throw FileException("characters.txt has an unknown role '" + roles[culprit] + "'.");
+
+    // --- locations.txt ---
+    n = readTableLines("locations.txt", lines, 20);
+    if (n != 7)
+        throw FileException("locations.txt is corrupted (need 7 lines).");
+    Location locs[7];
+    for (int i = 0; i < n; i++) {
+        if (splitLine(lines[i], f, 16) != 9)
+            throw FileException("locations.txt is corrupted (line " + toStr(i + 1) + ").");
+        locs[i].locName = f[0];
+        locs[i].boardPosLoc = toInt(f[1]);
+        if (locs[i].boardPosLoc < 1 || locs[i].boardPosLoc > Scrabble::WORD1_LEN)
+            throw FileException("locations.txt is corrupted (bad position).");
+        locs[i].letterClueLoc = toLetter(f[2 + col], "locations.txt");
+        locs[i].locRow = WORD1;
+        locs[i].locSearchFlag = false;
+    }
+
+    // --- clue.txt: the two words for this culprit ---
+    n = readTableLines("clue.txt", lines, 20);
+    string w1 = "", w2 = "";
+    for (int i = 0; i < n; i++) {
+        if (splitLine(lines[i], f, 16) != 3)
+            throw FileException("clue.txt is corrupted (line " + toStr(i + 1) + ").");
+        if (f[0] == roles[culprit]) {
+            w1 = toUpper(f[1]);
+            w2 = toUpper(f[2]);
+        }
+    }
+    if ((int)w1.size() != Scrabble::WORD1_LEN || (int)w2.size() != Scrabble::WORD2_LEN)
+        throw FileException("clue.txt is corrupted (words missing or wrong length).");
+
+    // everything read fine, now build the game objects
+    cottage = Cottage();
+    for (int i = 0; i < 7; i++)
+        cottage.addLocation(locs[i]);
+    scrabble = Scrabble();
+    scrabble.loadWords(w1, w2);
+
+    clearPeople();
+    for (int i = 0; i < MAX_PEOPLE; i++) {
+        people[i] = makeCharacter(roles[i], names[i], nats[i], letters[i][col], pos[i]);
+        peopleCount = i + 1;
+    }
+    people[culprit]->isCulprit = true;   // friend access
+    culpritRole = roles[culprit];
+}
+
+void GameEngine::beginGame(const string& name, const string& date) {
+    playDate = date;
+
+    // mix what the player typed into the random seed so every game differs
+    string typed = name + playDate;
+    for (int i = 0; i < (int)typed.size(); i++)
+        rngState = rngState * 31u + (unsigned int)typed[i];
+
+    loadRules();
+    loadGameData();
+    detective = Detective(name, startCred);
+    state = Playing;
+}
+
