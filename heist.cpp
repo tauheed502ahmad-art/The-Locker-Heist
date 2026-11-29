@@ -528,3 +528,55 @@ int LeaderBoard::getRows(string rows[], int maxRows) const {
     }
     return n;
 }
+
+// ================= LeaderBoard =================
+
+LeaderBoard::LeaderBoard(const string& file) : fileName(findFile(file)) {
+    ifstream check(fileName.c_str());
+    if (!check) {
+        // first run, make the file with its header row
+        ofstream out(fileName.c_str());
+        if (out)
+            out << "| Detective | Result | Credibility | Turns_Left | Culprit | Date |\n";
+    }
+}
+
+void LeaderBoard::addScore(const string& detective, const string& result, int cred, int turnsLeft, const string& culprit, const string& date) const {
+    ofstream out(fileName.c_str(), ios::app);
+    if (!out)
+        throw FileException("Could not write to " + fileName + ".");
+    out << "| " << detective << " | " << result << " | " << cred << " | " << turnsLeft
+        << " | " << culprit << " | " << date << " |\n";
+}
+
+void LeaderBoard::display() const {
+    ifstream in(fileName.c_str());
+    if (!in)
+        throw FileException(fileName + " not found.");
+    clearScreen();
+    printBanner("LEADER BOARD");
+    string line;
+    string f[8];
+    while (getline(in, line)) {
+        line = trim(line);
+        if (line.empty())
+            continue;
+        if (splitLine(line, f, 8) != 6)
+            throw FileException(fileName + " is corrupted.");
+        cout << " " << line << "\n";
+    }
+}
+
+int LeaderBoard::getRows(string rows[], int maxRows) const {
+    ifstream in(fileName.c_str());
+    if (!in)
+        throw FileException(fileName + " not found.");
+    string line;
+    int n = 0;
+    while (getline(in, line) && n < maxRows) {
+        line = trim(line);
+        if (!line.empty())
+            rows[n++] = line;
+    }
+    return n;
+}
