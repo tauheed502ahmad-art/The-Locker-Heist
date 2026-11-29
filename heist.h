@@ -479,5 +479,9 @@ string toUpper(const string& s);
 string toStr(int n);
 int toInt(const string& s);
 string loadTextFile(const string& name);   // whole file as text (searches nearby folders)
+string readLine();
+int readInt(const string& prompt, int lo, int hi);
+bool askYesNo();
+void pauseScreen();
 
 #endif
