@@ -488,3 +488,416 @@ static void screenInfo() {
         goScreen(SCR_MENU);
 }
 
+// ---- play screen pieces ----
+static void drawTopBar() {
+    DrawRectangle(0, 0, 1280, 66, C_PANEL);
+    DrawText("THE LOCKER HEIST", 20, 12, 26, C_GOLD);
+    DrawText(("Detective " + pretty(eng->getDetective().getName())).c_str(), 22, 42, 16, C_DIM);
+
+    int cred = eng->getDetective().getCredibility();
+    int startCred = eng->getStartCred();
+    shownCred += ((float)cred - shownCred) * 0.12f;
+    float frac = shownCred / (float)startCred;
+    if (frac < 0) frac = 0;
+    if (frac > 1) frac = 1;
+    Color bar = frac > 0.6f ? C_GREEN : (frac > 0.3f ? C_GOLD : C_RED);
+    DrawText("CREDIBILITY", 420, 10, 14, C_DIM);
+    Rectangle back = { 420, 30, 360, 22 };
+    DrawRectangleRounded(back, 0.5f, 8, C_BG);
+    if (frac > 0.01f)
+        DrawRectangleRounded(Rectangle{ 420, 30, 360 * frac, 22 }, 0.5f, 8, bar);
+    DrawText((toStr(cred) + "/" + toStr(startCred)).c_str(), 790, 32, 18, C_TEXT);
+
+    int turns = eng->getDetective().getTurns();
+    int maxT = eng->getMaxTurns();
+    DrawText("TURNS", 940, 10, 14, C_DIM);
+    float tf = (float)turns / (float)maxT;
+    DrawRectangleRounded(Rectangle{ 940, 30, 220, 22 }, 0.5f, 8, C_BG);
+    if (tf > 0.01f)
+        DrawRectangleRounded(Rectangle{ 940, 30, 220 * (tf > 1 ? 1 : tf), 22 }, 0.5f, 8, tf > 0.8f ? C_RED : C_BLUE);
+    DrawText((toStr(turns) + "/" + toStr(maxT)).c_str(), 1172, 32, 18, C_TEXT);
+}
+
+static void drawCottage(bool active) {
+    panel(Rectangle{ 20, 80, 610, 400 }, "THE COTTAGE  (click a room to search it)");
+    const Cottage& cot = eng->getCottage();
+
+    // index -> position on the floor plan
+    Rectangle rooms[7] = {
+        { 40, 140, 176, 90 }, { 237, 140, 176, 90 }, { 434, 140, 176, 90 },   // upstairs
+        { 40, 372, 570, 90 },                                                 // garden
+        { 40, 255, 176, 90 }, { 237, 255, 176, 90 }, { 434, 255, 176, 90 }    // downstairs
+    };
+    DrawText("UPSTAIRS", 40, 124, 12, C_DIM);
+    DrawText("DOWNSTAIRS", 40, 239, 12, C_DIM);
+    DrawText("OUTSIDE", 40, 356, 12, C_DIM);
+
+    for (int i = 0; i < cot.getLocationCount() && i < 7; i++) {
+        const Location& loc = cot.getLocation(i);
+        bool searched = cot.isSearched(i);
+        Rectangle r = rooms[i];
+        bool hover = active && hovering(r);
+        Color base = (i == 3) ? Color{ 36, 84, 60, 255 } : C_PANEL2;
+        if (searched)
+            base = Color{ 36, 96, 78, 255 };
+        if (hover)
+            base = lighten(base, 22);
+        DrawRectangleRounded(r, 0.12f, 8, base);
+        DrawRectangleLinesEx(r, 2, searched ? C_GREEN : (hover ? WHITE : Color{ 70, 80, 120, 255 }));
+        textC(loc.locName, r.x + r.width / 2, r.y + 12, 22, C_TEXT);
+        if (searched) {
+            float bx = r.x + r.width / 2 - 36;
+            DrawCircle((int)bx + 4, (int)(r.y + 62), 18, C_GOLD);
+            char ch[2] = { loc.letterClueLoc, 0 };
+            textC(ch, bx + 4, r.y + 49, 26, C_BG);
+            DrawText(("Word 1, slot " + toStr(loc.boardPosLoc)).c_str(), (int)bx + 30, (int)(r.y + 55), 14, C_TEXT);
+        } else {
+            textC("not searched", r.x + r.width / 2, r.y + 56, 16, C_DIM);
+        }
+        if (i == 2)
+            drawLocker(r.x + r.width - 28, r.y + 8, 0.5f);   // the locker is in the study
+        if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && modal == MOD_NONE) {
+            if (searched) {
+                modal = MOD_ROOM;
+                modalArg = i;
+                modalText = "You already searched the " + loc.locName + ". Search again? (uses a turn)";
+            } else {
+                runAction(0, i, "");
+            }
+        }
+    }
+}
+
+static void drawPeople(bool active) {
+    panel(Rectangle{ 650, 80, 610, 400 }, accuseMode ? "WHO DID IT?  (click the culprit)" : "THE PEOPLE  (click to interview)");
+    int cred = eng->getDetective().getCredibility();
+    for (int i = 0; i < eng->getPeopleCount(); i++) {
+        const Character* p = eng->getPerson(i);
+        int col = i % 4, row = i / 4;
+        Rectangle r = { 663.0f + col * 149.0f, 122.0f + row * 178.0f, 137, 166 };
+        bool interviewed = p->isInterviewed();
+        bool locked = !interviewed && cred < p->getMinCredibility();
+        bool canPick = active && (!accuseMode || i >= 1);
+        bool hover = canPick && hovering(r);
+        Color base = C_PANEL2;
+        if (interviewed) base = Color{ 36, 90, 76, 255 };
+        if (accuseMode && i >= 1) base = Color{ 90, 40, 50, 255 };
+        if (hover) base = lighten(base, 22);
+        DrawRectangleRounded(r, 0.1f, 8, base);
+        DrawRectangleLinesEx(r, 2, hover ? WHITE : (interviewed ? C_GREEN : Color{ 70, 80, 120, 255 }));
+        drawAvatar(p->getRole(), r.x + r.width / 2, r.y + 46, 1.0f, locked);
+        textC(p->getName(), r.x + r.width / 2, r.y + 104, 15, C_TEXT);
+        textC(pretty(p->getRole()), r.x + r.width / 2, r.y + 124, 13, C_DIM);
+        if (interviewed) {
+            Clue c = p->getClue();
+            textC(string("got ") + c.clueLetter + "  (W2 #" + toStr(c.cluePosition) + ")", r.x + r.width / 2, r.y + 144, 14, C_GREEN);
+        } else if (locked) {
+            textC("needs " + toStr(p->getMinCredibility()) + " cred", r.x + r.width / 2, r.y + 144, 14, C_RED);
+        } else {
+            textC(accuseMode ? "accuse!" : "talk", r.x + r.width / 2, r.y + 144, 14, accuseMode ? C_RED : C_BLUE);
+        }
+
+        if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && modal == MOD_NONE) {
+            if (accuseMode) {
+                modal = MOD_ACCUSE;
+                modalArg = i;
+                modalText = "Accuse " + p->getName() + "? A wrong accusation costs credibility.";
+            } else if (interviewed) {
+                modal = MOD_PERSON;
+                modalArg = i;
+                modalText = "You already interviewed " + p->getName() + ". Ask again? (uses a turn)";
+            } else if (locked) {
+                modal = MOD_PERSON;
+                modalArg = i;
+                modalText = p->getName() + " will not talk (needs " + toStr(p->getMinCredibility()) + " credibility). Try anyway? It costs a turn and credibility.";
+            } else {
+                runAction(1, i, "");
+            }
+        }
+    }
+}
+
+static void drawBoard() {
+    panel(Rectangle{ 20, 495, 610, 205 }, "SCRABBLE BOARD");
+    const Scrabble& sc = eng->getScrabble();
+    for (int r = 0; r < 2; r++) {
+        WordRow wr = (r == 0) ? WORD1 : WORD2;
+        int len = sc.getLength(wr);
+        float y = (r == 0) ? 550.0f : 628.0f;
+        bool solved = sc.isSolved(wr);
+        bool full = sc.isRowFull(wr);
+        DrawText(r == 0 ? "WORD 1  (7 letters - places)" : "WORD 2  (8 letters - people)", 40, (int)y - 20, 14, C_DIM);
+        if (solved)
+            DrawText("SOLVED", 480, (int)y - 20, 14, C_GREEN);
+        else if (full)
+            DrawText("COMPLETE - press Form Word", 400, (int)y - 20, 14, C_GOLD);
+        for (int i = 0; i < len; i++) {
+            Tile t = sc.getTile(wr, i);
+            if (t.filled && !prevFilled[r][i])
+                popT[r][i] = 0.0f;
+            prevFilled[r][i] = t.filled;
+            if (popT[r][i] < 1.0f) {
+                popT[r][i] += GetFrameTime() * 2.6f;
+                if (popT[r][i] > 1.0f) popT[r][i] = 1.0f;
+            }
+            float sc2 = 1.0f + 0.35f * sinf(popT[r][i] * 3.14159f);
+            float w = 56 * sc2;
+            float x = 40.0f + i * 62.0f + (56 - w) / 2;
+            float yy = y + (56 - w) / 2;
+            Color fill = t.filled ? (solved ? Color{ 50, 150, 100, 255 } : Color{ 240, 190, 70, 255 }) : C_BG;
+            DrawRectangleRounded(Rectangle{ x, yy, w, w }, 0.18f, 8, fill);
+            DrawRectangleLinesEx(Rectangle{ x, yy, w, w }, 2, t.filled ? WHITE : Color{ 70, 80, 120, 255 });
+            DrawText(toStr(i + 1).c_str(), (int)x + 5, (int)yy + 4, 11, t.filled ? Color{ 90, 60, 0, 255 } : C_DIM);
+            if (t.filled) {
+                char ch[2] = { t.tileLetter, 0 };
+                textC(ch, x + w / 2, yy + w / 2 - 17, 34, solved ? WHITE : C_BG);
+            }
+        }
+    }
+}
+
+static void drawControls(bool active) {
+    panel(Rectangle{ 650, 495, 610, 205 }, "ACTIONS");
+    const Scrabble& sc = eng->getScrabble();
+    if (button(Rectangle{ 665, 528, 138, 44 }, "Form Word 1", C_BLUE, active, 18)) {
+        if (sc.isSolved(WORD1)) pushToast("Word 1 is already solved.", false);
+        else if (!sc.isRowFull(WORD1)) pushToast("Word 1 still has empty slots.", true);
+        else { modal = MOD_WORD; modalArg = 1; wordInput = ""; }
+    }
+    if (button(Rectangle{ 813, 528, 138, 44 }, "Form Word 2", C_BLUE, active, 18)) {
+        if (sc.isSolved(WORD2)) pushToast("Word 2 is already solved.", false);
+        else if (!sc.isRowFull(WORD2)) pushToast("Word 2 still has empty slots.", true);
+        else { modal = MOD_WORD; modalArg = 2; wordInput = ""; }
+    }
+    if (button(Rectangle{ 961, 528, 138, 44 }, accuseMode ? "Cancel" : "Accuse", C_RED, active, 18)) {
+        if (accuseMode) accuseMode = false;
+        else if (!sc.bothSolved()) pushToast("Solve both words before you accuse someone.", true);
+        else accuseMode = true;
+    }
+    if (button(Rectangle{ 1109, 528, 130, 44 }, "Quit", C_PANEL2, active, 18)) {
+        modal = MOD_QUIT;
+        modalText = "Leave this case? Your progress will be lost.";
+    }
+
+    DrawRectangleRounded(Rectangle{ 665, 584, 580, 106 }, 0.08f, 8, C_BG);
+    for (int i = 0; i < 6; i++) {
+        Color c = (i == 5) ? C_TEXT : Color{ 120, 128, 160, 255 };
+        if (!logLines[i].empty() && logLines[i][0] == '!')
+            c = (i == 5) ? C_RED : Color{ 150, 80, 80, 255 };
+        string l = logLines[i];
+        if (MeasureText(l.c_str(), 14) > 560)
+            l = l.substr(0, 78) + "...";
+        DrawText(l.c_str(), 676, 590 + i * 16, 14, c);
+    }
+}
+
+static void drawModal() {
+    if (modal == MOD_NONE)
+        return;
+    DrawRectangle(0, 0, 1280, 720, Color{ 0, 0, 0, 160 });
+    Rectangle box = { 340, 220, 600, 270 };
+    DrawRectangleRounded(box, 0.06f, 8, C_PANEL);
+    DrawRectangleLinesEx(box, 3, C_GOLD);
+
+    if (modal == MOD_WORD) {
+        textC("Type Word " + toStr(modalArg), 640, 245, 28, C_GOLD);
+        int len = eng->getScrabble().getLength(modalArg == 1 ? WORD1 : WORD2);
+        textC("Read the letters from the board (" + toStr(len) + " letters)", 640, 285, 18, C_DIM);
+        int ch = GetCharPressed();
+        while (ch > 0) {
+            if (((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) && (int)wordInput.size() < len + 4)
+                wordInput += (char)((ch >= 'a') ? ch - 32 : ch);
+            ch = GetCharPressed();
+        }
+        if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && !wordInput.empty())
+            wordInput.erase(wordInput.size() - 1);
+        Rectangle field = { 390, 325, 500, 54 };
+        DrawRectangleRounded(field, 0.2f, 8, C_BG);
+        DrawRectangleLinesEx(field, 2, C_GOLD);
+        string shown = wordInput + ((((int)(clockT * 2)) % 2 == 0) ? "|" : "");
+        DrawText(shown.c_str(), 404, 337, 30, C_TEXT);
+        bool ok = button(Rectangle{ 390, 410, 240, 52 }, "Submit", C_GREEN, true, 22) || IsKeyPressed(KEY_ENTER);
+        bool cancel = button(Rectangle{ 650, 410, 240, 52 }, "Cancel", C_PANEL2, true, 22) || IsKeyPressed(KEY_ESCAPE);
+        if (ok && !wordInput.empty()) {
+            string w = wordInput;
+            int row = modalArg;
+            modal = MOD_NONE;
+            runAction(2, row, w);
+        } else if (cancel) {
+            modal = MOD_NONE;
+        }
+        return;
+    }
+
+    textC(modal == MOD_QUIT ? "Quit?" : (modal == MOD_ACCUSE ? "Accuse?" : "Are you sure?"), 640, 245, 30, C_GOLD);
+    // wrap text into two lines
+    string t = modalText;
+    string l1 = t, l2 = "";
+    if (MeasureText(t.c_str(), 20) > 540) {
+        int cut = (int)t.size() / 2;
+        while (cut < (int)t.size() && t[cut] != ' ') cut++;
+        l1 = t.substr(0, cut);
+        l2 = (cut < (int)t.size()) ? t.substr(cut + 1) : "";
+    }
+    textC(l1, 640, 305, 20, C_TEXT);
+    textC(l2, 640, 332, 20, C_TEXT);
+    bool yes = button(Rectangle{ 390, 410, 240, 52 }, "Yes", C_GREEN, true, 22) || IsKeyPressed(KEY_ENTER);
+    bool no = button(Rectangle{ 650, 410, 240, 52 }, "No", C_PANEL2, true, 22) || IsKeyPressed(KEY_ESCAPE);
+    if (yes) {
+        ModalType m = modal;
+        int arg = modalArg;
+        modal = MOD_NONE;
+        if (m == MOD_ROOM) runAction(0, arg, "");
+        else if (m == MOD_PERSON) runAction(1, arg, "");
+        else if (m == MOD_ACCUSE) runAction(3, arg, "");
+        else if (m == MOD_QUIT) {
+            eng->backToMenu();
+            goScreen(SCR_MENU);
+        }
+    } else if (no) {
+        modal = MOD_NONE;
+    }
+}
+
+static void drawToastsAndFloats(float dt) {
+    for (int i = 0; i < 4; i++) {
+        if (toasts[i].life <= 0)
+            continue;
+        toasts[i].life -= dt;
+        if (i >= 1) continue;
+        float a = toasts[i].life > 0.5f ? 1.0f : toasts[i].life / 0.5f;
+        if (a < 0) a = 0;
+        int w = MeasureText(toasts[i].text.c_str(), 18) + 30;
+        Rectangle r = { 640.0f - w / 2.0f, 690.0f - i * 30.0f, (float)w, 26 };
+        DrawRectangleRounded(r, 0.4f, 8, Fade(toasts[i].bad ? Color{ 120, 36, 44, 255 } : Color{ 30, 100, 76, 255 }, a));
+        DrawRectangleLinesEx(r, 2, Fade(toasts[i].bad ? C_RED : C_GREEN, a));
+        textC(toasts[i].text, 640, r.y + 4, 18, Fade(WHITE, a));
+    }
+    for (int i = 0; i < 6; i++) {
+        if (floats[i].life <= 0)
+            continue;
+        floats[i].life -= dt;
+        floats[i].y -= 30.0f * dt;
+        float a = floats[i].life > 0.5f ? 1.0f : floats[i].life / 0.5f;
+        if (a < 0) a = 0;
+        DrawText(floats[i].text.c_str(), (int)floats[i].x, (int)floats[i].y, 30, Fade(floats[i].col, a));
+    }
+}
+
+static void screenPlay(float dt) {
+    if (eng->getState() == Won || eng->getState() == Lost) {
+        if (eng->getState() == Won)
+            startConfetti();
+        else
+            shake = 0.6f;
+        modal = MOD_NONE;
+        goScreen(SCR_RESULT);
+        return;
+    }
+    bool active = (modal == MOD_NONE);
+    drawTopBar();
+    drawCottage(active);
+    drawPeople(active);
+    drawBoard();
+    drawControls(active);
+
+    // hint line
+    const Scrabble& sc = eng->getScrabble();
+    string hint = "Click rooms and people to collect letters. The Victim needs 80 credibility, the Child 75.";
+    if (sc.bothSolved()) hint = "Both words solved! Press Accuse and click the culprit.";
+    else if (sc.isRowFull(WORD1) || sc.isRowFull(WORD2)) hint = "A row is complete: press Form Word and type what it spells.";
+    textC(hint, 640, 703, 14, C_DIM);
+
+    drawToastsAndFloats(dt);
+    drawModal();
+}
+
+static void screenResult(float dt) {
+    bool won = (eng->getState() == Won);
+    drawFallingLetters(0.08f);
+    if (confActive) {
+        for (int i = 0; i < 200; i++) {
+            conf[i].x += conf[i].vx * dt;
+            conf[i].y += conf[i].vy * dt;
+            conf[i].rot += conf[i].vr * dt;
+            if (conf[i].y > 740) { conf[i].y = -10; conf[i].x = rnd01() * 1280.0f; }
+            DrawRectanglePro(Rectangle{ conf[i].x, conf[i].y, 12, 7 }, Vector2{ 6, 3 }, conf[i].rot, conf[i].c);
+        }
+    }
+    Rectangle box = { 320, 120, 640, 470 };
+    DrawRectangleRounded(Rectangle{ box.x + 4, box.y + 6, box.width, box.height }, 0.05f, 8, Color{ 0, 0, 0, 120 });
+    DrawRectangleRounded(box, 0.05f, 8, C_PANEL);
+    DrawRectangleLinesEx(box, 4, won ? C_GOLD : C_RED);
+    textC(won ? "CASE CLOSED!" : "THE TRAIL WENT COLD", 640, 150, won ? 56 : 44, won ? C_GOLD : C_RED);
+    textC(pretty(eng->getDetective().getName()) + (won ? " caught the thief!" : " could not solve it."), 640, 225, 24, C_TEXT);
+    textC("The culprit was:", 640, 290, 20, C_DIM);
+    textC(pretty(eng->getLastSummary()), 640, 320, 34, C_TEXT);
+    textC("Final credibility: " + toStr(eng->getDetective().getCredibility()) + "     Turns used: " + toStr(eng->getDetective().getTurns()), 640, 390, 22, C_TEXT);
+    textC("Your score was saved on the leader board.", 640, 430, 16, C_DIM);
+    if (button(Rectangle{ 350, 480, 180, 52 }, "Main Menu", C_BLUE, true, 22) || IsKeyPressed(KEY_ENTER)) {
+        eng->backToMenu();
+        confActive = false;
+        goScreen(SCR_MENU);
+    }
+    if (button(Rectangle{ 550, 480, 180, 52 }, "Play Again", C_GREEN, true, 22)) {
+        eng->backToMenu();
+        confActive = false;
+        playerName = pretty(eng->getDetective().getName());
+        for (int i = 0; i < (int)playerName.size(); i++)
+            if (playerName[i] == ' ') playerName[i] = '_';
+        todayDate = todayString();
+        menuError = "";
+        goScreen(SCR_NEW);
+    }
+    if (button(Rectangle{ 750, 480, 180, 52 }, "Leader Board", C_PANEL2, true, 22)) {
+        eng->backToMenu();
+        confActive = false;
+        goScreen(SCR_LEADER);
+    }
+}
+
+int main() {
+    SetConfigFlags(FLAG_MSAA_4X_HINT);
+    InitWindow(1280, 720, "The Locker Heist");
+    SetExitKey(KEY_NULL);
+    SetTargetFPS(60);
+
+    LeaderBoard leaderBoard;
+    eng = &GameEngine::getInstance();
+    eng->setGuiMode(true);
+    eng->setLeaderBoard(&leaderBoard);
+    todayDate = todayString();
+    resetBoardAnim();
+    for (int i = 0; i < 4; i++) toasts[i].life = 0;
+    for (int i = 0; i < 6; i++) floats[i].life = 0;
+
+    while (!WindowShouldClose()) {
+        float dt = GetFrameTime();
+        clockT += dt;
+        if (fadeIn > 0) fadeIn -= dt * 3.0f;
+        if (shake > 0) shake -= dt;
+
+        BeginDrawing();
+        ClearBackground(C_BG);
+        Camera2D cam = Camera2D();
+        cam.zoom = 1.0f;
+        if (shake > 0) {
+            cam.offset = Vector2{ (rnd01() - 0.5f) * 14.0f * shake, (rnd01() - 0.5f) * 14.0f * shake };
+        }
+        BeginMode2D(cam);
+        switch (screen) {
+        case SCR_MENU: screenMenu(); break;
+        case SCR_NEW: screenNew(); break;
+        case SCR_PLAY: screenPlay(dt); break;
+        case SCR_LEADER: screenLeader(); break;
+        case SCR_INFO: screenInfo(); break;
+        case SCR_RESULT: screenResult(dt); break;
+        }
+        EndMode2D();
+        if (fadeIn > 0)
+            DrawRectangle(0, 0, 1280, 720, Fade(BLACK, fadeIn));
+        EndDrawing();
+    }
+    CloseWindow();
+    return 0;
+}
