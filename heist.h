@@ -5,7 +5,7 @@
 #include <string>
 using namespace std;
 
-// ---------- console colours (ANSI) ----------
+// Console colours (ANSI)
 // empty strings when colours are switched off (see initConsole)
 namespace Col {
     extern string RESET;
@@ -18,7 +18,7 @@ namespace Col {
     extern string BOLD;
 }
 
-// ---------- Module 1: enums and structs ----------
+// Module 1: Enums and Structs
 enum WordRow { WORD1 = 1, WORD2 = 2 };
 enum GameState { Menu, Playing, Won, Lost, Exit };
 enum MenuChoice { NEW_GAME = 1, LEADER_BOARD, ABOUT, RULES, EXIT_GAME };
@@ -52,7 +52,7 @@ struct Location {
 
 bool operator==(const Clue& a, const Clue& b);
 
-// ---------- Module 7: exceptions ----------
+// Module 7: Exception Handling
 class GameException {
 protected:
     string message;
@@ -109,7 +109,7 @@ public:
     InputClosedException() : GameException("Input closed", 0) {}
 };
 
-// ---------- Module 8: template ----------
+// Module 8: Templates
 template <typename T>
 class DynamicArray {
 private:
@@ -172,7 +172,7 @@ public:
     int getSize() const { return size; }
 };
 
-// ---------- Module 5: TileRack ----------
+// Module 5: TileRack
 class TileRack {
 private:
     DynamicArray<Tile> tiles;   // aggregation: rack holds tiles
@@ -193,7 +193,7 @@ public:
     string operator+(const TileRack& other) const;   // both racks as one clue
 };
 
-// ---------- Module 3: characters ----------
+// Module 3: Characters
 class Character {
 private:
     string characterName;
@@ -322,7 +322,7 @@ public:
     string getCombinedClue() const;
 };
 
-// ---------- Module 4: Cottage and Scrabble ----------
+// Module 4: Cottage and Scrabble
 class Cottage {
 private:
     DynamicArray<Location> locations;   // aggregation
@@ -371,7 +371,7 @@ public:
     friend ostream& operator<<(ostream& os, const Scrabble& s);
 };
 
-// ---------- Module 6: leader board ----------
+// Module 6: Leaderboard
 class LeaderBoard {
 private:
     string fileName;
@@ -382,7 +382,7 @@ public:
     int getRows(string rows[], int maxRows) const;   // raw table lines, for the window version
 };
 
-// ---------- helpers ----------
+// Helpers
 void initConsole();
 void clearScreen();
 void printBanner(const string& title);

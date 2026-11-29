@@ -15,7 +15,7 @@ namespace Col {
 
 static bool colorsOn = false;
 
-// ================= helpers =================
+// Helpers
 
 void initConsole() {
     // show a test word and let the player say if colours work on their console
@@ -149,7 +149,7 @@ static int splitLine(const string& line, string out[], int maxFields) {
     return n;
 }
 
-// ================= structs =================
+// Structs
 
 bool operator==(const Clue& a, const Clue& b) {
     return a.clueLetter == b.clueLetter && a.cluePosition == b.cluePosition && a.clueRow == b.clueRow;
@@ -169,7 +169,7 @@ ostream& operator<<(ostream& os, const Location& l) {
     return os;
 }
 
-// ================= TileRack =================
+// TileRack
 
 TileRack::TileRack(int cap) : tiles(cap), capacity(cap), count(0) {
     for (int i = 0; i < cap; i++)
@@ -237,7 +237,7 @@ string TileRack::operator+(const TileRack& other) const {
     return asWord() + " " + other.asWord();
 }
 
-// ================= Characters =================
+// Characters
 
 Character::Character(const string& n, const string& r, const string& nat)
     : characterName(n), characterRole(r), nationality(nat), isCulprit(false) {}
@@ -351,7 +351,7 @@ string Detective::getCombinedClue() const {
     return rack1 + rack2;
 }
 
-// ================= Cottage =================
+// Cottage
 
 Cottage::Cottage() : locations(7) {}
 
@@ -377,7 +377,7 @@ void Cottage::displayLocations() const {
         cout << " [" << i + 1 << "] " << locations[i] << "\n";
 }
 
-// ================= Scrabble =================
+// Scrabble
 
 const int Scrabble::WORD1_LEN = 7;
 const int Scrabble::WORD2_LEN = 8;
@@ -477,7 +477,7 @@ ostream& operator<<(ostream& os, const Scrabble& s) {
     return os;
 }
 
-// ================= LeaderBoard =================
+// LeaderBoard
 
 LeaderBoard::LeaderBoard(const string& file) : fileName(findFile(file)) {
     ifstream check(fileName.c_str());
@@ -527,39 +527,4 @@ int LeaderBoard::getRows(string rows[], int maxRows) const {
             rows[n++] = line;
     }
     return n;
-}
-
-ostream& operator<<(ostream& os, const Location& l) {
-    os << l.locName << " - ";
-    if (l.locSearchFlag)
-        os << Col::GREEN << "Searched" << Col::RESET;
-    else
-        os << Col::YELLOW << "NOT Searched" << Col::RESET;
-    return os;
-}
-
-// ================= Cottage =================
-
-Cottage::Cottage() : locations(7) {}
-
-Cottage::Cottage(const Cottage& other) : locations(other.locations) {}
-
-Cottage& Cottage::operator=(const Cottage& other) {
-    if (this != &other)
-        locations = other.locations;
-    return *this;
-}
-
-// old raw version was: delete[] locArr;
-Cottage::~Cottage() {}
-
-void Cottage::addLocation(const Location& loc) { locations.add(loc); }
-int Cottage::getLocationCount() const { return locations.getSize(); }
-bool Cottage::isSearched(int index) const { return locations[index].locSearchFlag; }
-void Cottage::markSearched(int index) { locations[index].locSearchFlag = true; }
-const Location& Cottage::getLocation(int index) const { return locations[index]; }
-
-void Cottage::displayLocations() const {
-    for (int i = 0; i < locations.getSize(); i++)
-        cout << " [" << i + 1 << "] " << locations[i] << "\n";
 }
