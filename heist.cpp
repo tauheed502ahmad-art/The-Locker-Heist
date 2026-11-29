@@ -529,3 +529,37 @@ int LeaderBoard::getRows(string rows[], int maxRows) const {
     return n;
 }
 
+ostream& operator<<(ostream& os, const Location& l) {
+    os << l.locName << " - ";
+    if (l.locSearchFlag)
+        os << Col::GREEN << "Searched" << Col::RESET;
+    else
+        os << Col::YELLOW << "NOT Searched" << Col::RESET;
+    return os;
+}
+
+// ================= Cottage =================
+
+Cottage::Cottage() : locations(7) {}
+
+Cottage::Cottage(const Cottage& other) : locations(other.locations) {}
+
+Cottage& Cottage::operator=(const Cottage& other) {
+    if (this != &other)
+        locations = other.locations;
+    return *this;
+}
+
+// old raw version was: delete[] locArr;
+Cottage::~Cottage() {}
+
+void Cottage::addLocation(const Location& loc) { locations.add(loc); }
+int Cottage::getLocationCount() const { return locations.getSize(); }
+bool Cottage::isSearched(int index) const { return locations[index].locSearchFlag; }
+void Cottage::markSearched(int index) { locations[index].locSearchFlag = true; }
+const Location& Cottage::getLocation(int index) const { return locations[index]; }
+
+void Cottage::displayLocations() const {
+    for (int i = 0; i < locations.getSize(); i++)
+        cout << " [" << i + 1 << "] " << locations[i] << "\n";
+}
